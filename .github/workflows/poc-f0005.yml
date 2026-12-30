@@ -23,11 +23,21 @@ jobs:
       - name: Install mypy
         run: python -m pip install mypy
 
+      - name: Resolve PR revisions
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }} --jq .base.sha)
+          head=$(gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }} --jq .head.sha)
+          echo "base=${base}" >> $GITHUB_OUTPUT
+          echo "head=${head}" >> $GITHUB_OUTPUT
+
       - name: Get changed Python files
         id: changed-files
         run: |
-          BASE_SHA=$(git merge-base ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})
-          CHANGED_FILES=$(git diff --name-only $BASE_SHA ${{ github.event.pull_request.head.sha }} | grep '\.py$' || echo "")
+          BASE_SHA=$(git merge-base ${{ steps.pr.outputs.base }} ${{ steps.pr.outputs.head }})
+          CHANGED_FILES=$(git diff --name-only $BASE_SHA ${{ steps.pr.outputs.head }} | grep '\.py$' || echo "")
           VALID_FILES=""
           for file in $CHANGED_FILES; do
             if [ -f "$file" ]; then
