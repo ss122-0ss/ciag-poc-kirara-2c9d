@@ -1,0 +1,33 @@
+name: poc f0003
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  mypy-review:
+    name: MyPy Type Check
+    runs-on: ubuntu-latest
+    if: github.event.issue.pull_request != null
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install mypy types-requests types-setuptools
+          mypy --python-version 3.12 --ignore-missing-imports kirara_ai || true # run mypy to generate type dependencies
+          python -m mypy --install-types --non-interactive

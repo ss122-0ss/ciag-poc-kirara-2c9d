@@ -1,0 +1,54 @@
+name: poc f0005
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  mypy-review:
+    name: MyPy Type Check
+    runs-on: ubuntu-latest
+    if: github.event.issue.pull_request != null
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install mypy
+        run: python -m pip install mypy
+
+      - name: Get changed Python files
+        id: changed-files
+        run: |
+          BASE_SHA=$(git merge-base ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }})
+          CHANGED_FILES=$(git diff --name-only $BASE_SHA ${{ github.event.pull_request.head.sha }} | grep '\.py$' || echo "")
+          VALID_FILES=""
+          for file in $CHANGED_FILES; do
+            if [ -f "$file" ]; then
+              VALID_FILES="$VALID_FILES $file"
+            fi
+          done
+          echo "files=${VALID_FILES}" >> $GITHUB_OUTPUT
+          echo "Changed Python files: ${VALID_FILES}"
+
+      - name: Run mypy on changed files
+        id: run-mypy
+        run: |
+          CHANGED_FILES="${{ steps.changed-files.outputs.files }}"
+          if [[ -z "$CHANGED_FILES" ]]; then
+            echo "No Python files changed in this PR."
+            echo "has_changed_files=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          
+          echo "has_changed_files=true" >> $GITHUB_OUTPUT
+          # 将输出保存到文本和JSON两种格式
+          mypy --python-version 3.12 --show-column-numbers --show-error-codes --ignore-missing-imports $CHANGED_FILES > mypy_output.txt || true
+          mypy --python-version 3.12 --show-column-numbers --show-error-codes --ignore-missing-imports $CHANGED_FILES --output json > mypy_output.json || true
+        continue-on-error: true
